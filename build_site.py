@@ -14,11 +14,13 @@
 import csv
 import html
 import sys
+from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 JST = timezone(timedelta(hours=9))
 RECENT_DAYS = 14
+GOATCOUNTER_SITE = "shiro-cat-ouen"  # このサイト用に登録したアカウント名
 HIDE_MARKS = ("【解決】", "【終了】", "【非表示】")
 
 
@@ -55,6 +57,15 @@ def kind_group(kind):
     return "adopt" if "里親" in (kind or "") else "lost"
 
 
+def click_attributes(url):
+    if not GOATCOUNTER_SITE:
+        return ""
+    path = urlsplit(url).path.rstrip("/")
+    post_id = path.split("/")[-1]
+    event = "original-post-" + post_id if "/status/" in path and post_id.isdecimal() else "original-post"
+    return f' data-goatcounter-click="{event}" data-goatcounter-title="元の投稿" data-goatcounter-no-session="1"'
+
+
 def card(r):
     kind = r.get("種類", "")
     badge_cls = "b-adopt" if kind_group(kind) == "adopt" else ("b-found" if "保護" in kind else "b-lost")
@@ -66,9 +77,9 @@ def card(r):
       </div>
       <p class="feat">{e(r.get('猫の特徴'))}</p>
       <blockquote class="twitter-tweet" data-dnt="true" data-lang="ja" data-conversation="none">
-        <a href="{e(r['元の投稿URL'])}">元の投稿を X で見る</a>
+        <a href="{e(r['元の投稿URL'])}"{click_attributes(r['元の投稿URL'])}>元の投稿を X で見る</a>
       </blockquote>
-      <p class="links"><a href="{e(r['元の投稿URL'])}" target="_blank" rel="noopener">元の投稿</a>
+      <p class="links"><a href="{e(r['元の投稿URL'])}" target="_blank" rel="noopener"{click_attributes(r['元の投稿URL'])}>元の投稿</a>
       ・拡散 {e((r.get('拡散日時') or '')[:10])}</p>
     </article>"""
 
@@ -76,7 +87,7 @@ def card(r):
 def row_li(r):
     return (f"<li><span class=\"badge sm\">{e(r.get('種類'))}</span> "
             f"{e(r.get('地域'))}｜{e(r.get('猫の特徴'))} "
-            f"<a href=\"{e(r['元の投稿URL'])}\" target=\"_blank\" rel=\"noopener\">元の投稿</a>"
+            f"<a href=\"{e(r['元の投稿URL'])}\" target=\"_blank\" rel=\"noopener\"{click_attributes(r['元の投稿URL'])}>元の投稿</a>"
             f" <span class=\"muted\">({e((r.get('拡散日時') or '')[:10])})</span></li>")
 
 
@@ -98,6 +109,8 @@ def build(rows, now):
                       + "".join(row_li(r) for r in older) + "</ul></details>")
 
     return TEMPLATE.format(
+        analytics=(f'<script async data-goatcounter="https://{e(GOATCOUNTER_SITE)}.goatcounter.com/count" '
+                   'src="https://gc.zgo.at/count.js"></script>\n' if GOATCOUNTER_SITE else ""),
         updated=now.strftime("%Y年%-m月%-d日 %H:%M"),
         n_lost=len(lost), n_adopt=len(adopt), days=RECENT_DAYS,
         lost=section(lost, "いま載せている迷い猫の投稿はありません。"),
@@ -188,7 +201,7 @@ footer a{{color:var(--accent)}}
   掲載している投稿は X の埋め込みで表示しており、写真や文章は元の投稿者さんのものです。見つかった・里親さんが決まった・載せないでほしい、などのときは <a href="https://x.com/iphonexcom">@iphonexcom</a> までお知らせください。すぐに外します。
 </footer>
 </div>
-<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
+{analytics}<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
 </body>
 </html>
 """
